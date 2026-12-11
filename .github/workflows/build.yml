@@ -1,0 +1,91 @@
+name: WinKu Build
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  windows-server-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kaynak Kodunu Aç
+        shell: pwsh
+        run: Expand-Archive -Path winku_source.zip -DestinationPath . -Force
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Windows PC Sunucu Testleri
+        run: python -m unittest discover -s pc_server/tests -v
+      - name: PyInstaller ile WinKuServer.exe Derle
+        run: |
+          python -m pip install pyinstaller
+          pyinstaller --noconfirm --onefile --windowed --name WinKuServer --paths pc_server --distpath pc_server/dist pc_server/main.py
+      - name: Inno Setup ile WinKuSetup.exe Derle
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y
+          }
+          & $iscc pc_server/scripts/WinKuSetup.iss
+      - name: Windows EXE Çıktılarını Yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinKu-Windows-EXE
+          path: |
+            pc_server/dist/WinKuServer.exe
+            pc_server/dist/WinKuSetup.exe
+
+  flutter-ios-build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kaynak Kodunu Aç
+        run: unzip -o winku_source.zip -d .
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: iOS IPA Derle
+        working-directory: mobile_app
+        run: |
+          chmod +x setup_project.sh
+          ./setup_project.sh
+          flutter build ios --release --no-codesign
+      - name: WinKu.ipa Paketle
+        working-directory: mobile_app/build/ios/iphoneos
+        run: |
+          mkdir -p Payload
+          cp -R Runner.app Payload/Runner.app
+          zip -r -y WinKu.ipa Payload
+      - name: iOS IPA Yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinKu-iOS-IPA
+          path: mobile_app/build/ios/iphoneos/WinKu.ipa
+
+  flutter-android-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kaynak Kodunu Aç
+        run: unzip -o winku_source.zip -d .
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Android APK Derle
+        working-directory: mobile_app
+        run: |
+          chmod +x setup_project.sh
+          ./setup_project.sh
+          flutter build apk --release
+      - name: Android APK Yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinKu-Android-APK
+          path: mobile_app/build/app/outputs/flutter-apk/app-release.apk
