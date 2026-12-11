@@ -89,3 +89,20 @@ jobs:
         with:
           name: WinKu-Android-APK
           path: mobile_app/build/app/outputs/flutter-apk/app-release.apk
+
+  ubuntu-deb-installer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kaynak Kodunu Aç
+        run: unzip -o winku_source.zip -d .
+      - name: Ubuntu .deb Kurulum Paketi Derle
+        run: |
+          chmod +x pc_server/scripts/build_ubuntu_deb.sh
+          ./pc_server/scripts/build_ubuntu_deb.sh
+          dpkg-deb -I ubuntu_installer/WinKu_1.0.0_all.deb
+      - name: Ubuntu DEB Çıktısını Yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinKu-Ubuntu-DEB
+          path: ubuntu_installer/WinKu_1.0.0_all.deb
